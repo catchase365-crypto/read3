@@ -452,7 +452,6 @@
 
         <div class="theme-display-panel" id="themeDisplayPanel">
             <h2 id="theme-title">未载入数据</h2>
-            <div class="task-indicator" id="task-indicator">当前操练：任务 --</div>
         </div>
 
         <div id="training-board"></div>
@@ -833,7 +832,6 @@
 
             // 更新外部文本面板
             themeTitle.innerText = `Level ${currentLevel} 主题：${currentTopic}`;
-            taskIndicator.innerText = `🎯 当前操练：任务 ${String(currentTask).padStart(2, '0')} / 10`;
 
             // 动态绘制卡片内容
             if (targetCard) {
