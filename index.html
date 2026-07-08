@@ -638,6 +638,12 @@
                 for (let i = 0; i < this.totalSlots; i++) {
                     const textNode = document.createElementNS("http://www.w3.org/2000/svg", "text");
                     textNode.setAttribute("class", "dial-text-node");
+                    textNode.style.cursor = "pointer";
+                    // 允许直接点击数字切换
+                    textNode.addEventListener('click', (e) => {
+                        const targetVal = parseInt(e.target.textContent);
+                        if(!isNaN(targetVal)) this.setValue(targetVal);
+                    });
                     this.textGroup.appendChild(textNode);
                 }
             }
@@ -854,10 +860,55 @@
                 let fullText = "";
 
                 item.words.forEach((w, wordIdx) => {
-                    fullText += w.text + " ";
+                    // 1. 终极智能校验器：直接以 w.text 作为绝对正确标准，自动校验并粉碎 chunks 中的所有抽风幻觉
+                    let cleanText = w.text ? w.text.trim() : "";
+                    let groundTruth = cleanText.toLowerCase().replace(/[^a-z]/g, '');
+
+                    if (w.chunks && w.chunks.length > 0) {
+                        let chunkCombined = w.chunks.map(ck => ck.t).join('').toLowerCase().replace(/[^a-z]/g, '');
+                        // 如果发现大模型拆分音节（chunks）拼出来的词跟标准 text 对不上，说明 chunks 抽风了，直接清空它回退到安全文本渲染
+                        if (chunkCombined !== groundTruth) {
+                            w.chunks = null;
+                        }
+                    }
+                    
+                    fullText += cleanText + " ";
                     const wordCol = document.createElement('div');
                     wordCol.className = 'word-column';
-                    if (w.link) wordCol.classList.add('link-next');
+                    wordCol.id = `col-${sentenceIdx}-${wordIdx}`;
+
+                    // 2. 超保守学术级连读校验（只在真正“辅音结尾+元音开头”时放行）
+                    let hasLink = false;
+                    if (wordIdx < item.words.length - 1) {
+                        const nextW = item.words[wordIdx + 1];
+                        
+                        // 预先对下一个词执行相同的 chunks 抽风校验，确保对比基准绝对纯净
+                        let nextTextClean = nextW.text ? nextW.text.trim() : "";
+                        let nextGroundTruth = nextTextClean.toLowerCase().replace(/[^a-z]/g, '');
+                        if (nextW.chunks && nextW.chunks.length > 0) {
+                            let nextChunkCombined = nextW.chunks.map(ck => ck.t).join('').toLowerCase().replace(/[^a-z]/g, '');
+                            if (nextChunkCombined !== nextGroundTruth) {
+                                nextW.chunks = null;
+                            }
+                        }
+
+                        const cText = cleanText.toLowerCase().replace(/[^a-z]/g, '');
+                        const nText = nextTextClean.toLowerCase().replace(/[^a-z]/g, '');
+
+                        if (cText && nText) {
+                            // 词尾必须是真实的辅音音素结尾字母（特化加入ve和v以完美放行Level 9的love/live/give等词）
+                            const isCurrConsonant = cText.endsWith('r') || cText.endsWith('k') || cText.endsWith('m') || cText.endsWith('d') || cText.endsWith('t') || cText.endsWith('n') || cText.endsWith('s') || cText.endsWith('p') || cText.endsWith('g') || cText.endsWith('ve') || cText.endsWith('v');
+                            // 词首必须是绝对的元音字母开头
+                            const isNextVowel = nText.startsWith('a') || nText.startsWith('e') || nText.startsWith('i') || nText.startsWith('o') || nText.startsWith('u');
+
+                            // 物理条件严丝合缝，且原始数据在这一对词中确实触发了连读意图时，才允许渲染弧线
+                            if (isCurrConsonant && isNextVowel && (w.link === true || nextW.link === true)) {
+                                hasLink = true;
+                            }
+                        }
+                    }
+
+                    if (hasLink) wordCol.classList.add('link-next');
 
                     if (w.tip && w.tip.trim() !== "") {
                         const tipDiv = document.createElement('div');
@@ -1001,8 +1052,14 @@
             window.addEventListener('mousemove', (e) => instance.move(e));
             window.addEventListener('mouseup', () => instance.end());
 
-            element.addEventListener('touchstart', (e) => instance.start(e), { passive: true });
-            window.addEventListener('touchmove', (e) => instance.move(e), { passive: false });
+            element.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                instance.start(e);
+            }, { passive: false });
+            window.addEventListener('touchmove', (e) => {
+                if(instance.isDragging) e.preventDefault();
+                instance.move(e);
+            }, { passive: false });
             window.addEventListener('touchend', () => instance.end());
         }
 
